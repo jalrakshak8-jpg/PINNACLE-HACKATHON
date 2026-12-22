@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FloodGuard Copilot — Climate Flood Mitigation Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <style>
+    :root {
+      --bg-base:#0b1120; --bg-surface:#111827; --bg-card:#162033; --bg-card-hover:#1e293b;
+      --border:#26334d; --text-primary:#f1f5f9; --text-secondary:#94a3b8; --text-muted:#64748b;
+      --accent-blue:#38bdf8; --accent-green:#10b981; --accent-green-dim:rgba(16,185,129,.16);
+      --accent-red:#ef4444; --accent-red-dim:rgba(239,68,68,.16); --accent-amber:#f59e0b;
+      --accent-amber-dim:rgba(245,158,11,.16); --radius:12px; --shadow:0 8px 24px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg-base);color:var(--text-primary);line-height:1.5;min-height:100vh}
+    .app-shell{display:grid;grid-template-rows:auto 1fr;min-height:100vh;max-width:1800px;margin:0 auto;padding:16px;gap:16px}
+    .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 20px;box-shadow:var(--shadow)}
+    .brand{display:flex;align-items:center;gap:12px}.brand-icon{width:42px;height:42px;border-radius:10px;background:linear-gradient(135deg,#0ea5e9,#10b981);display:grid;place-items:center;font-weight:800;color:#062133}
+    .brand h1{font-size:1.25rem;font-weight:750;letter-spacing:-.02em}.brand p{font-size:.78rem;color:var(--text-secondary)}
+    .topbar-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+    .status-badge{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-size:.75rem;font-weight:650;border:1px solid transparent}
+    .status-badge .dot{width:8px;height:8px;border-radius:50%}
+    .status-badge.live{background:var(--accent-green-dim);color:#6ee7b7;border-color:rgba(16,185,129,.4)}
+    .status-badge.live .dot{background:var(--accent-green);box-shadow:0 0 8px var(--accent-green)}
+    .status-badge.offline{background:var(--accent-amber-dim);color:#fcd34d;border-color:rgba(245,158,11,.4)}
+    .status-badge.offline .dot{background:var(--accent-amber)}
+    .status-badge.loading{background:rgba(56,189,248,.12);color:#7dd3fc;border-color:rgba(56,189,248,.35)}
+    .status-badge.loading .dot{background:var(--accent-blue)}
+    .btn,.region-tab{font:inherit;cursor:pointer}.btn{display:inline-flex;align-items:center;gap:6px;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);padding:8px 14px;border-radius:8px;font-size:.82rem;font-weight:650;transition:.15s}
+    .btn:hover{background:var(--bg-card-hover);border-color:var(--accent-blue)}.btn:disabled{opacity:.55;cursor:wait}
+    .btn-primary{background:#0284c7;border-color:#38bdf8;color:white}.btn-primary:hover{background:#0369a1}
+    .region-tabs{display:inline-flex;flex-wrap:wrap;background:var(--bg-base);border:1px solid var(--border);border-radius:8px;padding:3px;gap:4px}
+    .region-tab{background:transparent;border:0;color:var(--text-secondary);padding:6px 10px;border-radius:6px;font-size:.76rem;font-weight:650}
+    .region-tab.active{background:var(--bg-card-hover);color:var(--accent-blue)}
+    .dashboard-grid{display:grid;grid-template-columns:minmax(270px,340px) minmax(380px,1fr) minmax(290px,350px);grid-template-rows:auto 1fr;gap:16px;align-items:start}
+    .panel{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);min-width:0}
+    .panel-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px}
+    .panel-title{font-size:.84rem;font-weight:750;text-transform:uppercase;letter-spacing:.05em;color:var(--text-secondary)}
+    .kpi-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+    .kpi-card{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 17px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:3px}
+    .kpi-label{font-size:.72rem;font-weight:650;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em}
+    .kpi-value{font-size:1.55rem;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere}
+    .kpi-sub,.sources-text{font-size:.72rem;color:var(--text-muted)}
+    .kpi-value.green{color:#34d399}.kpi-value.blue{color:#38bdf8}.kpi-value.amber{color:#fbbf24}
+    .sidebar{display:flex;flex-direction:column;gap:16px;min-width:0}
+    .budget-control{display:flex;flex-direction:column;gap:8px}
+    .budget-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+    .budget-amount{font-size:1.35rem;font-weight:800;color:var(--accent-blue)}
+    input[type=range]{width:100%;accent-color:var(--accent-blue);cursor:pointer;height:6px}
+    .budget-ticks{display:flex;justify-content:space-between;font-size:.7rem;color:var(--text-muted)}
+    .ward-list{display:flex;flex-direction:column;gap:9px;max-height:490px;overflow-y:auto}
+    .ward-item{background:var(--bg-card);border:1px solid var(--border);border-left:4px solid var(--border);border-radius:10px;padding:11px;cursor:pointer;transition:.15s}
+    .ward-item:hover{background:var(--bg-card-hover);transform:translateY(-1px)}.ward-item.selected{box-shadow:0 0 0 2px var(--accent-blue)}
+    .ward-item.funded{border-left-color:var(--accent-green)}.ward-item.unfunded{border-left-color:var(--accent-red)}
+    .ward-item-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+    .ward-name{font-weight:700;font-size:.86rem}.pill{font-size:.65rem;font-weight:750;padding:3px 7px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+    .pill.funded{background:var(--accent-green-dim);color:#6ee7b7;border:1px solid rgba(16,185,129,.35)}
+    .pill.unfunded{background:var(--accent-red-dim);color:#fca5a5;border:1px solid rgba(239,68,68,.35)}
+    .ward-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;font-size:.69rem;color:var(--text-secondary)}
+    .ward-meta strong{display:block;color:var(--text-primary);font-size:.76rem}
+    .risk-bar-track{height:5px;background:rgba(255,255,255,.08);border-radius:99px;margin-top:8px;overflow:hidden}
+    .risk-bar-fill{height:100%;border-radius:99px}
+    .map-panel{display:flex;flex-direction:column;gap:12px;min-height:580px}
+    #map{width:100%;height:490px;border-radius:10px;border:1px solid var(--border);background:#0f172a;z-index:1}
+    .map-legend{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:.72rem;color:var(--text-secondary)}
+    .legend-items{display:flex;flex-wrap:wrap;gap:12px}.legend-item{display:inline-flex;align-items:center;gap:6px}
+    .swatch{width:11px;height:11px;border-radius:3px;display:inline-block}
+    .brief-panel{display:flex;flex-direction:column;gap:13px}
+    .brief-header-box,.metric-box{background:var(--bg-card);border:1px solid var(--border);border-radius:9px;padding:11px 12px}
+    .brief-title{font-size:1rem;font-weight:750;margin-bottom:3px}.brief-subtitle{font-size:.73rem;color:var(--text-secondary);overflow-wrap:anywhere}
+    .metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .metric-box .label{font-size:.66rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+    .metric-box .val{font-size:.95rem;font-weight:750;margin-top:2px;overflow-wrap:anywhere}
+    .formula-box{background:#0d1526;border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-family:ui-monospace,monospace;font-size:.71rem;color:#cbd5e1;line-height:1.6;overflow-wrap:anywhere}
+    .mitigation-list{list-style:none;display:flex;flex-direction:column;gap:6px}
+    .mitigation-list li{background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:.76rem}
+    .disclaimer-box{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:10px 11px;font-size:.7rem;color:#fde68a;line-height:1.5}
+    .disclaimer-box strong{display:block;margin-bottom:3px;color:#fcd34d}
+    .sources-text{line-height:1.5}.leaflet-popup-content-wrapper{background:#162033;color:#f1f5f9;border:1px solid #334155;border-radius:10px}
+    .leaflet-popup-tip{background:#162033}.leaflet-container a.leaflet-popup-close-button{color:#94a3b8}
+
+    .hero{position:relative;overflow:hidden;min-height:245px;border:1px solid rgba(148,163,184,.28);border-radius:18px;padding:30px;display:flex;align-items:flex-end;box-shadow:var(--shadow);background:#0b1725;animation:heroFade .9s ease both}
+    .hero:before{content:"";position:absolute;inset:0;background-image:linear-gradient(90deg,rgba(5,15,28,.92),rgba(5,15,28,.52) 55%,rgba(5,15,28,.22)),url('https://commons.wikimedia.org/wiki/Special:FilePath/Pashupatinath%20Temple%2C%20Kathmandu%2C%20Nepal.jpg?width=1800');background-position:center;background-size:cover;animation:nepalScenes 21s infinite;transform:scale(1.025)}
+    .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(5,15,28,.42),transparent 65%);pointer-events:none}
+    @keyframes nepalScenes{0%,29%{background-image:linear-gradient(90deg,rgba(5,15,28,.92),rgba(5,15,28,.52) 55%,rgba(5,15,28,.22)),url('https://commons.wikimedia.org/wiki/Special:FilePath/Pashupatinath%20Temple%2C%20Kathmandu%2C%20Nepal.jpg?width=1800')}33%,62%{background-image:linear-gradient(90deg,rgba(5,15,28,.92),rgba(5,15,28,.52) 55%,rgba(5,15,28,.22)),url('https://commons.wikimedia.org/wiki/Special:FilePath/Balthali.jpg?width=1800')}66%,95%{background-image:linear-gradient(90deg,rgba(5,15,28,.92),rgba(5,15,28,.52) 55%,rgba(5,15,28,.22)),url('https://commons.wikimedia.org/wiki/Special:FilePath/Panoramic%20view%20of%20Pokhara%20valley%20and%20terraced%20fields%20from%20Bhalam%20hills.jpg?width=1800')}100%{background-image:linear-gradient(90deg,rgba(5,15,28,.92),rgba(5,15,28,.52) 55%,rgba(5,15,28,.22)),url('https://commons.wikimedia.org/wiki/Special:FilePath/Pashupatinath%20Temple%2C%20Kathmandu%2C%20Nepal.jpg?width=1800')}}
+    .hero-content{position:relative;z-index:1;max-width:760px;animation:riseIn .8s .12s both}.hero-kicker{color:#86efac;font-size:.72rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase}.hero h2{font-size:clamp(1.7rem,4vw,3rem);line-height:1.08;letter-spacing:-.04em;margin:9px 0}.hero p{color:#dbeafe;max-width:650px;font-size:.92rem}.hero-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.hero-tags span{padding:6px 10px;border:1px solid rgba(255,255,255,.24);background:rgba(15,23,42,.48);backdrop-filter:blur(8px);border-radius:999px;font-size:.7rem;color:#f8fafc}
+    .app-shell{animation:appIn .65s ease both}.panel,.kpi-card{transition:transform .22s ease,border-color .22s ease}.panel:hover,.kpi-card:hover{border-color:rgba(56,189,248,.38)}
+    @keyframes appIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}@keyframes heroFade{from{opacity:.45}to{opacity:1}}@keyframes riseIn{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:translateY(0)}}
+    .location-panel{display:flex;flex-direction:column;gap:10px}.location-form{display:flex;gap:7px}.location-form input{min-width:0;flex:1;background:#0b1220;border:1px solid var(--border);border-radius:8px;color:var(--text-primary);padding:10px;font:inherit;font-size:.8rem}.location-form input:focus{outline:2px solid rgba(56,189,248,.4);border-color:var(--accent-blue)}.location-result{background:var(--bg-card);border:1px solid var(--border);border-radius:9px;padding:11px;font-size:.76rem;color:var(--text-secondary);line-height:1.55}.location-result strong{color:var(--text-primary)}.alert-card{border-radius:10px;padding:12px;border:1px solid rgba(16,185,129,.4);background:rgba(16,185,129,.09);font-size:.76rem;line-height:1.5}.alert-card.watch{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.09)}.alert-card.warning{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.1)}.alert-title{font-weight:800;margin-bottom:4px}.place-chips{display:flex;flex-wrap:wrap;gap:6px}.place-chip{font:inherit;font-size:.68rem;padding:5px 8px;border-radius:999px;background:#1e293b;border:1px solid #334155;color:#cbd5e1;cursor:pointer}.place-chip:hover{border-color:var(--accent-blue);color:white}.loading-pulse{animation:pulse 1.2s infinite}@keyframes pulse{50%{opacity:.45}}
+    @media(max-width:1250px){.dashboard-grid{grid-template-columns:minmax(260px,320px) minmax(0,1fr)}.brief-panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.brief-panel>.panel-header,.brief-panel>.disclaimer-box,.brief-panel>.sources-text{grid-column:1/-1}}
+    @media(max-width:850px){.app-shell{padding:9px;gap:10px}.dashboard-grid{grid-template-columns:1fr;gap:10px}.kpi-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.brief-panel{grid-column:auto;display:flex}.map-panel{min-height:0}#map{height:360px}.topbar{padding:12px}.topbar-controls{width:100%}.region-tabs{width:100%}.region-tab{flex:1}.kpi-value{font-size:1.3rem}}
+    @media(max-width:480px){.kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}.brand h1{font-size:1.08rem}.region-tab{font-size:.68rem;padding:6px}.metric-grid{gap:6px}}
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">FG</div>
+      <div><h1>FloodGuard Copilot</h1><p>A Team JalRakshak project · Nepal Climate Resilience</p></div>
+    </div>
+    <div class="topbar-controls">
+      <div class="region-tabs" role="tablist" aria-label="Demo Regions">
+        <button class="region-tab active" data-region="basinA" id="tab-basinA" role="tab" aria-selected="true">Basin A · 4 Wards</button>
+        <button class="region-tab" data-region="basinB" id="tab-basinB" role="tab" aria-selected="false">Basin B · 3 Wards</button>
+      </div>
+      <div class="status-badge offline" id="api-badge" aria-live="polite"><span class="dot"></span><span id="api-badge-text">Connecting to Open-Meteo…</span></div>
+      <button class="btn btn-primary" id="refresh-btn" type="button">↻ Refresh Live Data</button>
+    </div>
+  </header>
+
+  <section class="hero" aria-label="Nepal landscape introduction"><div class="hero-content"><div class="hero-kicker">Nepal · Climate resilience intelligence</div><h2>See the risk. Prepare the place.<br>Protect communities.</h2><p>Explore rainfall signals, estimate local flood risk and plan smarter mitigation budgets—from the Kathmandu Valley to communities across Nepal.</p><div class="hero-tags"><span>🏛 Pashupatinath heritage</span><span>🌿 Green hills &amp; valleys</span><span>🏔 Himalayan watersheds</span></div><div style="margin-top:10px;font-size:.62rem;color:#cbd5e1">Rotating photo scenes: <a href="https://commons.wikimedia.org/wiki/File:Pashupatinath_Temple,_Kathmandu,_Nepal.jpg" target="_blank" rel="noopener" style="color:#bae6fd">Pashupatinath</a> · <a href="https://commons.wikimedia.org/wiki/File:Balthali.jpg" target="_blank" rel="noopener" style="color:#bae6fd">Balthali</a> · <a href="https://commons.wikimedia.org/wiki/File:Panoramic_view_of_Pokhara_valley_and_terraced_fields_from_Bhalam_hills.jpg" target="_blank" rel="noopener" style="color:#bae6fd">Pokhara Valley</a> (Wikimedia Commons)</div></div></section>
+
+  <main class="dashboard-grid">
+    <section class="kpi-row" aria-label="Key Performance Indicators">
+      <div class="kpi-card"><span class="kpi-label">Budget Allocated</span><span class="kpi-value blue" id="kpi-allocated">रु. 0</span><span class="kpi-sub" id="kpi-remaining">रु. 0 unallocated</span></div>
+      <div class="kpi-card"><span class="kpi-label">Wards Funded</span><span class="kpi-value green" id="kpi-funded">0 / 0</span><span class="kpi-sub" id="kpi-region-label">Basin A</span></div>
+      <div class="kpi-card"><span class="kpi-label">Est. People Protected</span><span class="kpi-value amber" id="kpi-protected">0</span><span class="kpi-sub">Illustrative estimate: population × risk × 0.45</span></div>
+      <div class="kpi-card"><span class="kpi-label">Average Risk Score</span><span class="kpi-value" id="kpi-avg-risk">0.00</span><span class="kpi-sub" id="kpi-last-updated">Not yet synced</span></div>
+    </section>
+
+    <aside class="sidebar">
+      <section class="panel location-panel">
+        <div class="panel-header"><h2 class="panel-title">Explore any place in Nepal</h2><span class="pill funded">Live estimate</span></div>
+        <form class="location-form" id="place-form"><input id="place-input" type="search" placeholder="Search e.g. Pokhara, Chitwan, Dharan" aria-label="Search a place in Nepal"/><button class="btn btn-primary" id="place-search-btn" type="submit">Estimate</button></form>
+        <div class="place-chips"><button class="place-chip" type="button" data-place="Pokhara, Nepal">Pokhara</button><button class="place-chip" type="button" data-place="Chitwan, Nepal">Chitwan</button><button class="place-chip" type="button" data-place="Dharan, Nepal">Dharan</button><button class="place-chip" type="button" data-place="Biratnagar, Nepal">Biratnagar</button><button class="place-chip" type="button" data-place="Kathmandu, Nepal">Kathmandu</button></div>
+        <div class="location-result" id="place-result" aria-live="polite">Choose a place or enter any municipality, town or village in Nepal. The estimator uses a place search and live weather data.</div>
+        <div class="alert-card" id="flood-alert" aria-live="polite"><div class="alert-title">● Alert system ready</div>Search a location to generate a rainfall-based advisory. This is not an official flood warning.</div>
+      </section>
+      <section class="panel budget-control">
+        <div class="panel-header budget-top"><h2 class="panel-title">Mitigation Budget</h2><span class="budget-amount" id="budget-display">रु. 13.33 करोड</span></div>
+        <input type="range" id="budget-slider" min="29625600" max="296256000" step="14812800" value="133315200" aria-label="Mitigation Budget Slider" />
+        <div class="budget-ticks"><span>रु. 2.96 करोड</span><span>रु. 13.33 करोड</span><span>रु. 29.63 करोड</span></div>
+        <p class="sources-text">Greedy optimizer ranks wards by estimated people protected per NPR and funds the highest-efficiency wards within budget. Amounts are displayed in Nepalese rupees (NPR).</p>
+      </section>
+      <section class="panel">
+        <div class="panel-header"><h2 class="panel-title">Priority Ward Ranking</h2><span class="sources-text" id="ward-count-label">4 wards</span></div>
+        <div class="ward-list" id="ward-list"></div>
+      </section>
+    </aside>
+
+    <section class="panel map-panel">
+      <div class="panel-header"><h2 class="panel-title" id="map-title">Basin A — Kathmandu Valley Flood Risk Map</h2><span class="sources-text">Select a circle to inspect its ward brief</span></div>
+      <div id="map" role="application" aria-label="Interactive flood risk map"></div>
+      <div class="map-legend">
+        <div class="legend-items">
+          <span class="legend-item"><span class="swatch" style="background:#10b981"></span>Funded ward</span>
+          <span class="legend-item"><span class="swatch" style="background:#ef4444"></span>Unfunded ward</span>
+          <span class="legend-item"><span class="swatch" style="background:transparent;border:2px solid #38bdf8"></span>Selected ward</span>
+        </div>
+        <span class="sources-text">Base map: OpenStreetMap · Circle size represents population</span>
+      </div>
+    </section>
+
+    <aside class="panel brief-panel">
+      <div class="panel-header"><h2 class="panel-title">Ward Mitigation Brief</h2><span class="pill funded" id="brief-status-pill">Funded</span></div>
+      <div class="brief-header-box"><div class="brief-title" id="brief-name">Select a ward</div><div class="brief-subtitle" id="brief-subtitle">Ward details will appear here.</div></div>
+      <div class="metric-grid">
+        <div class="metric-box"><div class="label">Risk Score</div><div class="val" id="brief-risk">—</div></div>
+        <div class="metric-box"><div class="label">Estimated Cost</div><div class="val" id="brief-cost">—</div></div>
+        <div class="metric-box"><div class="label">7-Day Forecast Rain</div><div class="val" id="brief-rain">—</div></div>
+        <div class="metric-box"><div class="label">Elevation</div><div class="val" id="brief-elev">—</div></div>
+        <div class="metric-box"><div class="label">Est. Protected</div><div class="val" id="brief-protected">—</div></div>
+        <div class="metric-box"><div class="label">Protected / रु. 1 करोड</div><div class="val" id="brief-efficiency">—</div></div>
+      </div>
+      <div><h3 class="panel-title" style="margin-bottom:6px">Weighted Risk Breakdown</h3><div class="formula-box" id="brief-formula">Risk = 0.40 × rainfall + 0.35 × lowElevation + 0.25 × vulnerability</div></div>
+      <div><h3 class="panel-title" style="margin-bottom:6px">Recommended Interventions</h3><ul class="mitigation-list" id="brief-interventions"></ul></div>
+      <div class="disclaimer-box"><strong>Illustrative Decision Support</strong>This prototype uses simplified risk weighting, approximate ward centroids, illustrative ward boundaries, population counts and cost estimates. Forecast rainfall is not a flood prediction, and terrain elevation alone does not establish flood exposure. Hydrological and socio-economic uncertainty remains. Municipal and national officials must verify local data and engineering assessments before making funding decisions.</div>
+      <div class="sources-text" id="brief-sources"><strong>Sources:</strong> Open-Meteo forecast API, OpenStreetMap tiles and illustrative demonstration inputs.</div>
+    </aside>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+"use strict";
+
+// USD-to-NPR reference rate used to convert the prototype's original demo amounts.
+// Snapshot rate: 1 USD = NPR 148.128. Update this constant when refreshing demo assumptions.
+const USD_TO_NPR = 148.128;
+const fromUSD = amount => Math.round((amount * USD_TO_NPR) / 1000) * 1000;
+
+const WEIGHTS = { rainfall: 0.40, elevation: 0.35, vulnerability: 0.25 };
+const MITIGATION_CATALOG = [
+  { name:"Storm-drain capacity review, targeted upgrades & retention", costBand:`Illustrative: ${formatMoney(fromUSD(350000))}–${formatMoney(fromUSD(550000))}` },
+  { name:"Permeable surfaces, bioswales & runoff reduction", costBand:`Illustrative: ${formatMoney(fromUSD(250000))}–${formatMoney(fromUSD(450000))}` },
+  { name:"River-level gauges, community alerts & evacuation planning", costBand:`Illustrative: ${formatMoney(fromUSD(120000))}–${formatMoney(fromUSD(220000))}` }
+];
+
+const REGIONS = {
+  basinA: {
+    label:"Basin A", title:"Basin A — Kathmandu Valley Flood Risk Map",
+    center:[27.665,85.345], zoom:13,
+    wards:[
+      {id:"A1",name:"Ward 1 — Lower Bank",population:18500,estCost:fromUSD(500000),rainfall:.88,elevation:.90,vulnerability:.76,coords:[[27.674,85.332],[27.676,85.348],[27.665,85.351],[27.663,85.335]]},
+      {id:"A2",name:"Ward 2 — Market Terrace",population:24000,estCost:fromUSD(700000),rainfall:.78,elevation:.65,vulnerability:.82,coords:[[27.663,85.335],[27.665,85.351],[27.654,85.354],[27.652,85.338]]},
+      {id:"A3",name:"Ward 3 — Old Canal",population:11200,estCost:fromUSD(350000),rainfall:.84,elevation:.82,vulnerability:.64,coords:[[27.676,85.348],[27.679,85.364],[27.668,85.366],[27.665,85.351]]},
+      {id:"A4",name:"Ward 4 — Ridge Heights",population:9800,estCost:fromUSD(400000),rainfall:.62,elevation:.25,vulnerability:.45,coords:[[27.665,85.351],[27.668,85.366],[27.657,85.369],[27.654,85.354]]}
+    ]
+  },
+  basinB: {
+    label:"Basin B", title:"Basin B — Hanumante–Manohara Flood Risk Map",
+    center:[27.705,85.318], zoom:13,
+    wards:[
+      {id:"B1",name:"Ward 1 — Confluence Flats",population:21000,estCost:fromUSD(600000),rainfall:.92,elevation:.88,vulnerability:.80,coords:[[27.715,85.305],[27.717,85.320],[27.706,85.322],[27.704,85.308]]},
+      {id:"B2",name:"Ward 2 — Mill Quarter",population:14500,estCost:fromUSD(450000),rainfall:.74,elevation:.70,vulnerability:.72,coords:[[27.704,85.308],[27.706,85.322],[27.695,85.325],[27.693,85.311]]},
+      {id:"B3",name:"Ward 3 — East Culvert",population:8900,estCost:fromUSD(300000),rainfall:.80,elevation:.78,vulnerability:.55,coords:[[27.717,85.320],[27.719,85.334],[27.708,85.336],[27.706,85.322]]}
+    ]
+  }
+};
+
+const $ = id => document.getElementById(id);
+const map = L.map("map").setView(REGIONS.basinA.center,REGIONS.basinA.zoom);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom:19, attribution:"&copy; OpenStreetMap contributors"
+}).addTo(map);
+const markerLayer = L.layerGroup().addTo(map);
+let searchedPlaceMarker = null;
+
+let activeRegion = "basinA";
+let selectedWardId = null;
+let requestSequence = 0;
+let lastUpdated = null;
+
+function centroid(points) {
+  return {
+    latitude: points.reduce((sum,p)=>sum+p[0],0)/points.length,
+    longitude: points.reduce((sum,p)=>sum+p[1],0)/points.length
+  };
+}
+function formatMoney(value) {
+  if (value >= 10000000) return `रु. ${(value / 10000000).toFixed(2)} करोड`;
+  if (value >= 100000) return `रु. ${(value / 100000).toFixed(2)} लाख`;
+  return `रु. ${Math.round(value).toLocaleString("en-IN")}`;
+}
+function setBadge(state,text) {
+  $("api-badge").className = `status-badge ${state}`;
+  $("api-badge-text").textContent = text;
+}
+function setFallback(wards) {
+  for (const ward of wards) {
+    ward.liveRainMm = null;
+    ward.liveElevM = null;
+    ward.dataSource = "Offline fallback (illustrative inputs)";
+    ward.rainfall = ward.fallbackRainfall;
+    ward.elevation = ward.fallbackElevation;
+  }
+}
+async function estimateNepalPlace(placeName) {
+  const input=$("place-input"), button=$("place-search-btn"), result=$("place-result"), alertBox=$("flood-alert");
+  const clean=placeName.trim();
+  if(!clean) { result.textContent="Enter a place name in Nepal."; return; }
+  button.disabled=true; button.textContent="Searching…"; result.innerHTML='<span class="loading-pulse">Finding location and loading weather data…</span>';
+  alertBox.className="alert-card"; alertBox.innerHTML='<div class="alert-title">● Checking conditions</div>Fetching the latest available 7-day rainfall forecast.';
+  try {
+    const geoUrl=`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=np&q=${encodeURIComponent(clean)}`;
+    const geoResponse=await fetch(geoUrl,{headers:{"Accept-Language":"en"}});
+    if(!geoResponse.ok) throw new Error("Place search is temporarily unavailable.");
+    const places=await geoResponse.json();
+    if(!places.length) throw new Error("No matching place found in Nepal. Try a nearby municipality or district name.");
+    const place=places[0], lat=Number(place.lat), lon=Number(place.lon);
+    const params=new URLSearchParams({latitude:lat,longitude:lon,daily:"precipitation_sum",forecast_days:"7",timezone:"auto"});
+    const weatherResponse=await fetch(`https://api.open-meteo.com/v1/forecast?${params}`,{cache:"no-store"});
+    if(!weatherResponse.ok) throw new Error("Weather service did not respond. Please try again.");
+    const weather=await weatherResponse.json();
+    const daily=weather.daily?.precipitation_sum;
+    if(!Array.isArray(daily)||!daily.length) throw new Error("Forecast data is unavailable for this location.");
+    const rain=daily.reduce((sum,v)=>sum+(Number(v)||0),0), elevation=Number(weather.elevation);
+    // Screening index only: rainfall signal plus a user-adjustable vulnerability assumption.
+    const vulnerability=.55;
+    const rainIndex=Math.min(1,rain/200);
+    const risk=Math.min(1,.75*rainIndex+.25*vulnerability);
+    const level=rain>=150||risk>=.75?"High advisory":rain>=70||risk>=.48?"Watch": "Routine monitoring";
+    const alertClass=level==="High advisory"?"warning":level==="Watch"?"watch":"";
+    const safeName=place.display_name.split(",").slice(0,3).join(",");
+    result.innerHTML=`<strong>${safeName}</strong><br>7-day forecast rainfall: <strong>${rain.toFixed(1)} mm</strong><br>Elevation: <strong>${Number.isFinite(elevation)?Math.round(elevation)+" m":"Not available"}</strong><br>Screening risk index: <strong>${risk.toFixed(2)} / 1.00</strong><br><span>Rainfall signal: ${rainIndex.toFixed(2)} · Assumed vulnerability: 0.55</span><br><small>Coordinates: ${lat.toFixed(4)}, ${lon.toFixed(4)}</small>`;
+    alertBox.className=`alert-card ${alertClass}`;
+    alertBox.innerHTML=`<div class="alert-title">● ${level}</div>${rain.toFixed(1)} mm forecast over 7 days. ${level==="High advisory"?"Review local drainage, river levels and official notices; prepare community response plans.":level==="Watch"?"Monitor rainfall updates, drains and nearby rivers. Check local authority notices.":"Continue monitoring forecasts and local river conditions."}<br><small>Automated rainfall advisory only—not a verified flood alert.</small>`;
+    if(searchedPlaceMarker) map.removeLayer(searchedPlaceMarker);
+    searchedPlaceMarker=L.marker([lat,lon]).addTo(map).bindPopup(`<strong>${safeName}</strong><br>${level}<br>7-day rain: ${rain.toFixed(1)} mm`).openPopup();
+    map.flyTo([lat,lon],11,{duration:1.2});
+    setBadge("live","Live place estimate · Open-Meteo");
+  } catch(error) {
+    result.textContent=error.message||"Could not estimate this location.";
+    alertBox.className="alert-card watch"; alertBox.innerHTML='<div class="alert-title">● Estimate unavailable</div>Try another Nepal location or refresh later. Do not treat missing data as low risk.';
+  } finally { button.disabled=false; button.textContent="Estimate"; }
+}
+
+$("place-form").addEventListener("submit",event=>{event.preventDefault();estimateNepalPlace($("place-input").value);});
+document.querySelectorAll(".place-chip").forEach(chip=>chip.addEventListener("click",()=>{$("place-input").value=chip.dataset.place;estimateNepalPlace(chip.dataset.place);}));
+
+function initialiseFallbacks() {
+  Object.values(REGIONS).forEach(region => region.wards.forEach(w => {
+    w.fallbackRainfall = w.rainfall;
+    w.fallbackElevation = w.elevation;
+    w.liveRainMm = null;
+    w.liveElevM = null;
+    w.dataSource = "Awaiting live data";
+  }));
+}
+
+/* Each ward is fetched independently. One failed ward does not discard
+   successful readings from the other wards. */
+async function fetchWardWeather(ward) {
+  const point = centroid(ward.coords);
+  const params = new URLSearchParams({
+    latitude:point.latitude.toFixed(5),
+    longitude:point.longitude.toFixed(5),
+    daily:"precipitation_sum",
+    forecast_days:"7",
+    timezone:"auto"
+  });
+  const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, {cache:"no-store"});
+  if (!response.ok) throw new Error(`Open-Meteo HTTP ${response.status}`);
+  const data = await response.json();
+  const values = data.daily && data.daily.precipitation_sum;
+  if (!Array.isArray(values) || values.length === 0 || !Number.isFinite(Number(data.elevation))) {
+    throw new Error("Incomplete weather/elevation response");
+  }
+  const rain = values.reduce((sum,value)=>sum+(Number.isFinite(Number(value))?Number(value):0),0);
+  if (!Number.isFinite(rain)) throw new Error("Invalid precipitation value");
+  return {id:ward.id,rain7d:Number(rain.toFixed(1)),elevationM:Number(data.elevation)};
+}
+
+async function fetchLiveData(regionKey) {
+  const thisRequest = ++requestSequence;
+  const wards = REGIONS[regionKey].wards;
+  $("refresh-btn").disabled = true;
+  setBadge("loading","Fetching live Open-Meteo data…");
+
+  const results = await Promise.allSettled(wards.map(fetchWardWeather));
+  if (thisRequest !== requestSequence || regionKey !== activeRegion) return;
+
+  const successful = results.filter(r=>r.status==="fulfilled").map(r=>r.value);
+  const failedCount = wards.length-successful.length;
+
+  if (successful.length === 0) {
+    setFallback(wards);
+    setBadge("offline","Offline fallback · simulated inputs");
+  } else {
+    const maxRain = Math.max(...successful.map(r=>r.rain7d),1);
+    const minElev = Math.min(...successful.map(r=>r.elevationM));
+    const maxElev = Math.max(...successful.map(r=>r.elevationM));
+    const elevSpan = Math.max(maxElev-minElev,1);
+
+    for (const ward of wards) {
+      const live = successful.find(r=>r.id===ward.id);
+      if (!live) {
+        ward.liveRainMm = null;
+        ward.liveElevM = null;
+        ward.rainfall = ward.fallbackRainfall;
+        ward.elevation = ward.fallbackElevation;
+        ward.dataSource = "Offline fallback (this ward)";
+        continue;
+      }
+      ward.liveRainMm = live.rain7d;
+      ward.liveElevM = Math.round(live.elevationM);
+      // These are relative demonstration indices, not calibrated flood probabilities.
+      ward.rainfall = Math.min(1,Math.max(.15,live.rain7d/Math.max(maxRain,50)));
+      ward.elevation = maxElev===minElev ? .5 : 1-(live.elevationM-minElev)/elevSpan;
+      ward.dataSource = "Open-Meteo live data";
+    }
+    if (failedCount===0) setBadge("live","Live API · all wards updated");
+    else setBadge("offline",`Partial live data · ${failedCount} ward(s) using fallback`);
+  }
+
+  lastUpdated = new Date();
+  $("kpi-last-updated").textContent = `Updated ${lastUpdated.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}`;
+  $("refresh-btn").disabled = false;
+  render();
+}
+
+function scoreWards(regionKey,budget) {
+  const wards = REGIONS[regionKey].wards.map(w=>{
+    const riskScore = Number((WEIGHTS.rainfall*w.rainfall + WEIGHTS.elevation*w.elevation + WEIGHTS.vulnerability*w.vulnerability).toFixed(3));
+    const estProtected = Math.round(w.population*riskScore*.45);
+    return {...w,riskScore,estProtected,valuePerDollar:estProtected/w.estCost};
+  });
+  const ranked = [...wards].sort((a,b)=>b.valuePerDollar-a.valuePerDollar);
+  let spent=0,fundedCount=0,protectedSum=0;
+  for (const ward of ranked) {
+    ward.funded = spent+ward.estCost<=budget;
+    if (ward.funded) {spent+=ward.estCost;fundedCount++;protectedSum+=ward.estProtected;}
+  }
+  return {ranked,spent,fundedCount,protectedSum,averageRisk:wards.reduce((s,w)=>s+w.riskScore,0)/wards.length};
+}
+
+function renderBrief(ward) {
+  if (!ward) return;
+  $("brief-name").textContent = ward.name;
+  const center = centroid(ward.coords);
+  $("brief-subtitle").textContent = `ID ${ward.id} · Approx. ${center.latitude.toFixed(4)}, ${center.longitude.toFixed(4)} · Population ${ward.population.toLocaleString()}`;
+  $("brief-risk").textContent = ward.riskScore.toFixed(3);
+  $("brief-cost").textContent = formatMoney(ward.estCost);
+  $("brief-rain").textContent = ward.liveRainMm===null ? "Fallback" : `${ward.liveRainMm.toFixed(1)} mm`;
+  $("brief-elev").textContent = ward.liveElevM===null ? "Fallback" : `${ward.liveElevM} m`;
+  $("brief-protected").textContent = ward.estProtected.toLocaleString();
+  $("brief-efficiency").textContent = Math.round(ward.estProtected/ward.estCost*10000000).toLocaleString("en-IN");
+  $("brief-status-pill").textContent = ward.funded ? "Funded" : "Unfunded";
+  $("brief-status-pill").className = `pill ${ward.funded?"funded":"unfunded"}`;
+  $("brief-formula").textContent =
+    `Risk = (0.40 × ${ward.rainfall.toFixed(2)}) + (0.35 × ${ward.elevation.toFixed(2)}) + (0.25 × ${ward.vulnerability.toFixed(2)}) = ${ward.riskScore.toFixed(3)}\nSource: ${ward.dataSource}`;
+  const recommendations = ward.riskScore>=.65 ? [MITIGATION_CATALOG[0],MITIGATION_CATALOG[2]] : [MITIGATION_CATALOG[1],MITIGATION_CATALOG[2]];
+  $("brief-interventions").replaceChildren(...recommendations.map(item=>{
+    const li=document.createElement("li");
+    li.textContent=`${item.name} (${item.costBand})`;
+    return li;
+  }));
+  $("brief-sources").innerHTML = `<strong>Data source:</strong> ${ward.dataSource}. Open-Meteo 7-day forecast and elevation response; OpenStreetMap base tiles. Ward geometry, population, vulnerability and costs are illustrative. Original USD demo costs were converted using a reference rate of 1 USD = NPR 148.128; displayed amounts are rounded to the nearest NPR 1,000.`;
+}
+
+function render() {
+  const region=REGIONS[activeRegion];
+  const budget=Number($("budget-slider").value);
+  $("budget-display").textContent=formatMoney(budget);
+  const {ranked,spent,fundedCount,protectedSum,averageRisk}=scoreWards(activeRegion,budget);
+  $("kpi-allocated").textContent=formatMoney(spent);
+  $("kpi-remaining").textContent=`${formatMoney(Math.max(0,budget-spent))} unallocated`;
+  $("kpi-funded").textContent=`${fundedCount} / ${ranked.length}`;
+  $("kpi-region-label").textContent=region.label;
+  $("kpi-protected").textContent=protectedSum.toLocaleString();
+  $("kpi-avg-risk").textContent=averageRisk.toFixed(3);
+  $("ward-count-label").textContent=`${ranked.length} wards`;
+  $("map-title").textContent=region.title;
+
+  if (!selectedWardId || !ranked.some(w=>w.id===selectedWardId)) selectedWardId=ranked[0].id;
+  markerLayer.clearLayers();
+  map.setView(region.center,region.zoom);
+
+  const list=$("ward-list");
+  list.replaceChildren();
+  for (const ward of ranked) {
+    const point=centroid(ward.coords);
+    const radius=650+Math.sqrt(ward.population)*12;
+    const circle=L.circle([point.latitude,point.longitude],{
+      radius,color:ward.id===selectedWardId?"#38bdf8":(ward.funded?"#10b981":"#ef4444"),
+      weight:ward.id===selectedWardId?4:2,
+      fillColor:ward.funded?"#10b981":"#ef4444",fillOpacity:.28
+    }).addTo(markerLayer);
+    circle.bindTooltip(`${ward.name} · Risk ${ward.riskScore.toFixed(2)} · ${ward.funded?"Funded":"Unfunded"}`);
+    circle.on("click",()=>{selectedWardId=ward.id;render();});
+
+    const item=document.createElement("div");
+    item.className=`ward-item ${ward.funded?"funded":"unfunded"} ${ward.id===selectedWardId?"selected":""}`;
+    item.tabIndex=0;
+    item.setAttribute("role","button");
+    item.setAttribute("aria-label",`Select ${ward.name}`);
+    const top=document.createElement("div");top.className="ward-item-top";
+    const name=document.createElement("span");name.className="ward-name";name.textContent=ward.name;
+    const pill=document.createElement("span");pill.className=`pill ${ward.funded?"funded":"unfunded"}`;pill.textContent=ward.funded?"Funded":"Unfunded";
+    top.append(name,pill);
+    const meta=document.createElement("div");meta.className="ward-meta";
+    [["Risk",ward.riskScore.toFixed(2)],["Cost",formatMoney(ward.estCost)],["Protected",ward.estProtected.toLocaleString()]].forEach(([label,value])=>{
+      const cell=document.createElement("div");cell.append(document.createTextNode(label));
+      const strong=document.createElement("strong");strong.textContent=value;cell.append(strong);meta.append(cell);
+    });
+    const track=document.createElement("div");track.className="risk-bar-track";
+    const fill=document.createElement("div");fill.className="risk-bar-fill";fill.style.width=`${Math.min(100,ward.riskScore*100)}%`;fill.style.background=ward.riskScore>=.65?"#ef4444":ward.riskScore>=.4?"#f59e0b":"#10b981";
+    track.append(fill);item.append(top,meta,track);
+    item.addEventListener("click",()=>{selectedWardId=ward.id;render();});
+    item.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectedWardId=ward.id;render();}});
+    list.append(item);
+  }
+  renderBrief(ranked.find(w=>w.id===selectedWardId));
+}
+
+function switchRegion(regionKey) {
+  if (!REGIONS[regionKey]) return;
+  activeRegion=regionKey;selectedWardId=null;
+  document.querySelectorAll(".region-tab").forEach(button=>{
+    const active=button.dataset.region===regionKey;
+    button.classList.toggle("active",active);
+    button.setAttribute("aria-selected",String(active));
+  });
+  render();
+  fetchLiveData(regionKey);
+}
+
+document.querySelectorAll(".region-tab").forEach(button=>button.addEventListener("click",()=>switchRegion(button.dataset.region)));
+$("budget-slider").addEventListener("input",render);
+$("refresh-btn").addEventListener("click",()=>fetchLiveData(activeRegion));
+
+initialiseFallbacks();
+render();
+fetchLiveData(activeRegion);
+</script>
+</body>
+</html>
