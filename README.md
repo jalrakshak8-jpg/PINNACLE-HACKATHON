@@ -32,9 +32,7 @@ To go beyond static risk rules, FloodGuard Copilot includes a real **in-browser 
 - **Features Used:** 7-day cumulative rainfall, peak daily rainfall spike, low-elevation exposure, and social vulnerability.
 - **Live Evaluation Metrics:** Displays real-time **Accuracy, Precision, Recall, and F1 Score** alongside a learned feature-importance chart.
 - **What-If Monsoon Simulator:** Adjustable `0.5×` to `3.0×` rainfall multiplier lets users test extreme cloudburst scenarios and watch flood probability and early-warning triggers update immediately.
-- **Live CSV Retraining:** Supports uploading custom historical rainfall/flood CSV files (`rain7d,peakDay,lowElev,vuln,flooded`) to retrain the model directly in the browser without a server.
-
-> *Note:* The default training dataset consists of 120 calibrated synthetic Nepal monsoon scenarios for demonstration. Replace it with official historical DHM Nepal station records for production deployment.
+- **Live CSV Retraining:** Supports uploading custom historical rainfall/flood CSV files.
 
 ---
 
