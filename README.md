@@ -5,7 +5,9 @@ MEMBERS :                             ROLE:
           2)BISHAL GAIHRE              DOMAIN EXPERT: Supplies nepal flood,climate,and census insights to keep data accurate.
           3)DIGDARSHAN BHATTARAI       DESIGNER     : Create the logo,theme,layout,and clear visuals.
           4)PRASHANT SAH               PROJECT MANAGER : Keeps task,testing,docs,and the pitch on track.  
-
+AI USED : CLAUDE
+          GEMINI
+          CHATGPT
 # FloodGuard Copilot — *We Save Lives*
 
 **A Team JalRakshak Project · Nepal Climate Resilience & Flood Mitigation Platform**
